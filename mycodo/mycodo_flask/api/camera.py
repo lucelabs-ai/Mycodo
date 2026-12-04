@@ -11,6 +11,7 @@ from flask_restx import Resource, abort
 from mycodo.config import PATH_CAMERAS
 from mycodo.databases.models import Camera
 from mycodo.devices.camera import camera_record
+from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_capture_time
 from mycodo.mycodo_flask.api import api, default_responses
 from mycodo.mycodo_flask.utils import utils_general
 from mycodo.utils.system_pi import assure_path_exists
@@ -52,7 +53,13 @@ class CameraGetLastImage(Resource):
         else:
             try:
                 image_path = os.path.join(path, filename)
-                return send_file(image_path, mimetype='image/jpeg')
+                response = send_file(image_path, mimetype='image/jpeg')
+                # A camera that relays a photo taken earlier (leaf_gantry_rgb) says
+                # when it was taken, so the bridge can stamp it with that time.
+                captured_at = leaf_gantry_capture_time(image_path)
+                if captured_at:
+                    response.headers['X-Captured-At'] = captured_at
+                return response
             except Exception:
                 abort(500,
                       message='An exception occurred',

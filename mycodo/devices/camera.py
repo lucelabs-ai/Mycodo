@@ -472,7 +472,7 @@ def camera_record(record_type, unique_id, duration_sec=None, tmp_filename=None):
             token, max_age_min = leaf_gantry_settings(settings.custom_options)
             stop_id = leaf_gantry_stop_id(settings.device, settings.name)
             data, info = leaf_gantry_fetch(settings.url_still, stop_id, token, max_age_min)
-            leaf_gantry_save(data, path_file)
+            leaf_gantry_save(data, path_file, info.get('captured_at'))
             logger.debug(
                 f"leaf_gantry_rgb: {settings.name}: stop {stop_id}, {len(data)} bytes, "
                 f"taken {info['captured_at']} ({info['age_min']:.1f} min ago)")

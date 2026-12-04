@@ -14,6 +14,12 @@ gantry's JPEG bytes to Mycodo's file unchanged: native resolution, no decoding
 or re-encoding, so nothing is lost on the way to the hub. The gantry is never
 asked to move or to take a photo.
 
+The gantry's capture time (its X-Captured-At) is kept beside the file, in a
+hidden `.<file name>.captured_at.json` tied to the photo's SHA-256, and
+Mycodo's capture_image API returns it as the X-Captured-At header, so the
+leaf_pi bridge stamps the photo with when it was taken rather than when it was
+relayed (leaf_gantry_capture_time). The photo's bytes are not touched.
+
 Every failure raises LeafGantryError with a message that names the cause
 ("gantry unreachable", "stop s03 is not registered on the gantry", "photo 17
 min old"), which camera.py logs; no file is written, so the bridge's request
@@ -26,6 +32,7 @@ Settings, all on the Camera page (camera_options/leaf_gantry_rgb.html):
   custom_options  JSON {"token": "...", "max_age_min": 15}
 """
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -283,8 +290,58 @@ def leaf_gantry_fetch(address, stop_id, token, max_age_min, get=None, now=None):
                   'age_min': round(age, 2), 'url': url}
 
 
-def leaf_gantry_save(data, path_file):
-    """Write the bytes exactly as received, atomically (temp file, rename)."""
+def leaf_gantry_capture_time_path(path_file):
+    """Where the capture time of the photo at path_file is kept (hidden, beside it)."""
+    folder, name = os.path.split(path_file)
+    return os.path.join(folder, f".{name}.captured_at.json")
+
+
+def leaf_gantry_capture_time(path_file):
+    """The gantry's capture time (X-Captured-At) of the photo now at path_file, or None.
+
+    Only if this library saved exactly these bytes: a file written since by any
+    other library, or by a failed or older capture, does not match the recorded
+    SHA-256 and has no capture time.
+    """
+    try:
+        with open(leaf_gantry_capture_time_path(path_file)) as f:
+            record = json.load(f)
+        with open(path_file, 'rb') as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+    except (OSError, ValueError):
+        return None
+    if not isinstance(record, dict) or record.get('sha256') != digest:
+        return None
+    captured_at = record.get('captured_at')
+    return captured_at if isinstance(captured_at, str) and captured_at else None
+
+
+def _write_capture_time(path_file, data, captured_at):
+    side = leaf_gantry_capture_time_path(path_file)
+    if not captured_at:
+        try:
+            os.remove(side)
+        except OSError:
+            pass
+        return
+    folder = os.path.dirname(side) or '.'
+    fd, tmp = tempfile.mkstemp(prefix='.leaf_gantry_', suffix='.json', dir=folder)
+    try:
+        with os.fdopen(fd, 'w') as f:
+            json.dump({'captured_at': captured_at, 'sha256': hashlib.sha256(data).hexdigest()}, f)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, side)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def leaf_gantry_save(data, path_file, captured_at=None):
+    """Write the bytes exactly as received, atomically (temp file, rename), and
+    keep the gantry's capture time beside them (see leaf_gantry_capture_time)."""
     folder = os.path.dirname(path_file) or '.'
     fd, tmp = tempfile.mkstemp(prefix='.leaf_gantry_', suffix='.jpg', dir=folder)
     try:
@@ -298,6 +355,7 @@ def leaf_gantry_save(data, path_file):
         except OSError:
             pass
         raise
+    _write_capture_time(path_file, data, captured_at)
 
 
 def leaf_gantry_check(address, stop_id, token, get=None):
