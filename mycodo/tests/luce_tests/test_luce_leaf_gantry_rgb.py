@@ -17,6 +17,8 @@ from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_check
 from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_fetch
 from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_page_info
 from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_photo_url
+from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_capture_time
+from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_capture_time_path
 from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_save
 from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_settings
 from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_settings_from_form
@@ -206,6 +208,36 @@ def test_save_writes_exactly_the_bytes_and_leaves_no_temp_file(tmp_path):
     assert target.read_bytes() == JPEG
     assert sorted(os.listdir(tmp_path)) == ['Still-1-gantry-s03.jpg']
     assert oct(os.stat(target).st_mode & 0o777) == '0o644'
+
+
+def test_save_keeps_the_capture_time_for_exactly_these_bytes(tmp_path):
+    path = str(tmp_path / 'cam_tmp.jpg')
+    taken = '2026-12-04T09:41:07.123-06:00'
+    leaf_gantry_save(b'\xff\xd8photo-1', path, taken)
+    assert leaf_gantry_capture_time(path) == taken
+    side = leaf_gantry_capture_time_path(path)
+    assert os.path.basename(side) == '.cam_tmp.jpg.captured_at.json'      # hidden beside the photo
+    assert sorted(os.listdir(tmp_path)) == ['.cam_tmp.jpg.captured_at.json', 'cam_tmp.jpg']
+
+    # the same file name written by any other library: no capture time
+    with open(path, 'wb') as f:
+        f.write(b'\xff\xd8static-camera-photo')
+    assert leaf_gantry_capture_time(path) is None
+
+    # a save without a capture time removes the old one
+    leaf_gantry_save(b'\xff\xd8photo-2', path, taken)
+    leaf_gantry_save(b'\xff\xd8photo-3', path, None)
+    assert leaf_gantry_capture_time(path) is None and not os.path.exists(side)
+
+
+def test_capture_time_is_none_without_a_record(tmp_path):
+    path = str(tmp_path / 'cam_tmp.jpg')
+    assert leaf_gantry_capture_time(path) is None
+    leaf_gantry_save(b'\xff\xd8photo', path)
+    assert leaf_gantry_capture_time(path) is None
+    with open(leaf_gantry_capture_time_path(path), 'w') as f:
+        f.write('not json')
+    assert leaf_gantry_capture_time(path) is None
 
 
 def test_check_on_save():
