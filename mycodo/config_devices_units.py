@@ -233,6 +233,10 @@ MEASUREMENTS = {
         'name': lazy_gettext('Reactive Power'),
         'meas': 'power_reactive',
         'units': ['var']},
+    'ppfd': {  # luce: photosynthetic photon flux density, 400-700 nm (DFRobot SEN0641)
+        'name': 'PPFD',
+        'meas': 'ppfd',
+        'units': ['umol_m2_s']},
     'pressure': {
         'name': lazy_gettext('Pressure'),
         'meas': 'pressure',
@@ -547,6 +551,9 @@ UNITS = {
     'ug_m3': {
         'name': lazy_gettext('Microgram per cubic meter'),
         'unit': 'μg/m^3'},
+    'umol_m2_s': {  # luce: the leaf mycodo_bridge expects this id
+        'name': 'Micromoles per square metre per second',
+        'unit': 'µmol/m²/s'},
     'uT': {
         'name': lazy_gettext('Microtesla'),
         'unit': 'μT'},
