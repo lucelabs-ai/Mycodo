@@ -38,6 +38,7 @@ from mycodo.devices.camera import camera_record
 from mycodo.devices.luce_leaf_gantry_rgb import LEAF_GANTRY_DEFAULT_PORT
 from mycodo.devices.luce_leaf_gantry_rgb import LEAF_GANTRY_MAX_AGE_LIMIT_MIN
 from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_page_info
+from mycodo.devices.luce_leaf_gantry_thermal import thermal_page_info
 from mycodo.devices.luce_leaf_usb import LEAF_USB_MAX_CAPTURE_DELAY_SEC
 from mycodo.devices.luce_leaf_usb import LEAF_USB_PORT_MAP
 from mycodo.devices.luce_leaf_usb import LEAF_USB_V4L2_CONTROLS
@@ -299,6 +300,11 @@ def page_camera():
         each_camera.unique_id: leaf_gantry_page_info(
             each_camera.device, each_camera.custom_options, each_camera.name)
         for each_camera in camera if each_camera.library == 'leaf_gantry_rgb'}
+    # leaf_gantry_thermal: the same, plus which of the stop's two images it relays.
+    leaf_gantry_info.update({
+        each_camera.unique_id: thermal_page_info(
+            each_camera.device, each_camera.custom_options, each_camera.name)
+        for each_camera in camera if each_camera.library == 'leaf_gantry_thermal'})
 
     return render_template('pages/camera.html',
                            camera=camera,

@@ -253,6 +253,12 @@ CAMERA_INFO = {
         'capable_image': True,
         'capable_stream': False
     },
+    'leaf_gantry_thermal': {
+        'name': 'LEAF Gantry Thermal (one image of a thermal stop: temperatures or false colour, relayed unchanged)',
+        'dependencies_module': [],
+        'capable_image': True,
+        'capable_stream': False
+    },
 }
 
 METHOD_DEP_BASE = [
