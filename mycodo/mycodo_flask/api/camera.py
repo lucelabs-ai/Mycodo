@@ -12,6 +12,8 @@ from mycodo.config import PATH_CAMERAS
 from mycodo.databases.models import Camera
 from mycodo.devices.camera import camera_record
 from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_capture_time
+from mycodo.devices.luce_leaf_gantry_thermal import thermal_header
+from mycodo.devices.luce_leaf_gantry_thermal import thermal_record
 from mycodo.mycodo_flask.api import api, default_responses
 from mycodo.mycodo_flask.utils import utils_general
 from mycodo.utils.system_pi import assure_path_exists
@@ -20,6 +22,12 @@ logger = logging.getLogger(__name__)
 
 ns_camera = api.namespace(
     'cameras', description='Camera operations')
+
+
+
+def _image_mimetype(filename):
+    """A camera's still is a JPEG, except a gantry thermal camera's temperatures (PNG)."""
+    return 'image/png' if str(filename).lower().endswith('.png') else 'image/jpeg'
 
 
 @ns_camera.route('/capture_image/<string:unique_id>')
@@ -53,12 +61,18 @@ class CameraGetLastImage(Resource):
         else:
             try:
                 image_path = os.path.join(path, filename)
-                response = send_file(image_path, mimetype='image/jpeg')
-                # A camera that relays a photo taken earlier (leaf_gantry_rgb) says
-                # when it was taken, so the bridge can stamp it with that time.
+                response = send_file(image_path, mimetype=_image_mimetype(filename))
+                # A camera that relays a photo taken earlier (leaf_gantry_rgb,
+                # leaf_gantry_thermal) says when it was taken, so the bridge can
+                # stamp it with that time.
                 captured_at = leaf_gantry_capture_time(image_path)
                 if captured_at:
                     response.headers['X-Captured-At'] = captured_at
+                # A thermal image says what it is and what the cloud needs to read
+                # it (leaf_gantry_thermal: scale, emissivity, warming up, summary).
+                record = thermal_record(image_path)
+                if record:
+                    response.headers['X-Gantry-Thermal'] = thermal_header(record)
                 return response
             except Exception:
                 abort(500,
@@ -130,7 +144,7 @@ class CameraGetLastImage(Resource):
             if filename and filename in files:
                 path_file = os.path.join(path, filename)
                 if os.path.abspath(path_file).startswith(path):
-                    return send_file(path_file, mimetype='image/jpeg')
+                    return send_file(path_file, mimetype=_image_mimetype(filename))
 
             return abort(500)
         except Exception:

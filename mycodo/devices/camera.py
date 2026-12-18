@@ -17,6 +17,10 @@ from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_fetch
 from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_save
 from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_settings
 from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_stop_id
+from mycodo.devices.luce_leaf_gantry_thermal import thermal_fetch
+from mycodo.devices.luce_leaf_gantry_thermal import thermal_image
+from mycodo.devices.luce_leaf_gantry_thermal import thermal_save
+from mycodo.devices.luce_leaf_gantry_thermal import thermal_stop_id
 from mycodo.devices.luce_leaf_usb import LEAF_USB_CAPTURE_TIMEOUT_SEC
 from mycodo.devices.luce_leaf_usb import LeafUsbError
 from mycodo.devices.luce_leaf_usb import leaf_usb_apply_controls
@@ -480,6 +484,33 @@ def camera_record(record_type, unique_id, duration_sec=None, tmp_filename=None):
             logger.error(f"leaf_gantry_rgb: {settings.name}: {err}")
         except Exception:
             logger.exception(f"leaf_gantry_rgb: {settings.name}")
+
+    elif settings.library == 'leaf_gantry_thermal':
+        # Relays one image of a gantry's thermal stop (devices/luce_leaf_gantry_thermal.py):
+        # the false-colour JPEG or the 16-bit temperature PNG (saved as .png), bytes
+        # unchanged, with the capture time and the thermal record beside it; or no file
+        # at all if it cannot be had or is too old.
+        if record_type not in ['photo', 'timelapse']:
+            logger.error("The leaf_gantry_thermal library only supports still images (photo/timelapse), not video.")
+            return None, None
+        try:
+            token, max_age_min = leaf_gantry_settings(settings.custom_options)
+            image = thermal_image(settings.custom_options)
+            stop_id = thermal_stop_id(settings.device, settings.name)
+            if image == 'temperature':
+                filename = filename.rsplit('.', 1)[0] + '.png'
+                path_file = os.path.join(save_path, filename)
+                if tmp_filename and os.path.exists(path_file):
+                    os.remove(path_file)     # never hand back the previous capture's scratch file
+            data, info = thermal_fetch(settings.url_still, stop_id, token, max_age_min, image)
+            thermal_save(data, path_file, info)
+            logger.debug(
+                f"leaf_gantry_thermal: {settings.name}: stop {stop_id} {image}, {len(data)} bytes, "
+                f"taken {info['captured_at']} ({info['age_min']:.1f} min ago)")
+        except LeafGantryError as err:
+            logger.error(f"leaf_gantry_thermal: {settings.name}: {err}")
+        except Exception:
+            logger.exception(f"leaf_gantry_thermal: {settings.name}")
 
     elif settings.library == 'leaf_usb':
         if record_type not in ['photo', 'timelapse']:

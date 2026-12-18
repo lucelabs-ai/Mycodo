@@ -20,6 +20,11 @@ from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_settings
 from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_settings_from_form
 from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_settings_json
 from mycodo.devices.luce_leaf_gantry_rgb import leaf_gantry_stop_id
+from mycodo.devices.luce_leaf_gantry_thermal import DEFAULT_IMAGE as LEAF_GANTRY_THERMAL_DEFAULT_IMAGE
+from mycodo.devices.luce_leaf_gantry_thermal import thermal_check
+from mycodo.devices.luce_leaf_gantry_thermal import thermal_settings_from_form
+from mycodo.devices.luce_leaf_gantry_thermal import thermal_settings_json
+from mycodo.devices.luce_leaf_gantry_thermal import thermal_stop_id
 from mycodo.devices.luce_leaf_usb import LEAF_USB_DEFAULT_CAPTURE_DELAY_SEC
 from mycodo.devices.luce_leaf_usb import LEAF_USB_PORT_MAP
 from mycodo.devices.luce_leaf_usb import LeafUsbError
@@ -123,6 +128,13 @@ def camera_add(form_camera):
         new_camera.device = ''
         new_camera.custom_options = leaf_gantry_settings_json(
             '', LEAF_GANTRY_DEFAULT_MAX_AGE_MIN)
+    elif form_camera.library.data == 'leaf_gantry_thermal':
+        # As leaf_gantry_rgb, plus which of the thermal stop's two images this
+        # camera relays (devices/luce_leaf_gantry_thermal.py).
+        new_camera.url_still = ''
+        new_camera.device = ''
+        new_camera.custom_options = thermal_settings_json(
+            '', LEAF_GANTRY_DEFAULT_MAX_AGE_MIN, LEAF_GANTRY_THERMAL_DEFAULT_IMAGE)
     if not error:
         try:
             new_camera.save()
@@ -293,6 +305,32 @@ def camera_mod(form_camera):
                 # added is only a warning.
                 token, _ = leaf_gantry_settings(options)
                 problem = leaf_gantry_check(address, stop_id, token)
+                if problem:
+                    messages["warning"].append(problem)
+        elif mod_camera.library == 'leaf_gantry_thermal':
+            # As leaf_gantry_rgb (camera_options/leaf_gantry_thermal.html), plus
+            # the image; saving checks that the stop's camera is a thermal one.
+            address = (request.form.get('leaf_gantry_address') or '').strip()
+            stop = (request.form.get('leaf_gantry_stop') or '').strip()
+            try:
+                leaf_gantry_base_url(address)
+                mod_camera.url_still = address
+            except LeafGantryError as err:
+                messages["error"].append(str(err))
+            try:
+                stop_id = thermal_stop_id(stop, form_camera.name.data)
+                mod_camera.device = stop
+            except LeafGantryError as err:
+                stop_id = None
+                messages["error"].append(str(err))
+            options, form_errors = thermal_settings_from_form(
+                request.form, mod_camera.custom_options)
+            messages["error"].extend(form_errors)
+            if not form_errors:
+                mod_camera.custom_options = options
+            if not messages["error"]:
+                token, _ = leaf_gantry_settings(options)
+                problem = thermal_check(address, stop_id, token)
                 if problem:
                     messages["warning"].append(problem)
         else:
